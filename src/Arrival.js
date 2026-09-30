@@ -206,6 +206,8 @@ const Arrival = () => {
                 "V3", //Carpatair
                 "AP", //AlbaStar
                 "TS", //Air Transat
+                "MLM", //Malmo Aviation
+                "AF", //Air France
               ].includes(item.AirlineIATA);
 
               const matchesSearch = (str) =>
