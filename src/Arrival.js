@@ -54,71 +54,49 @@ const Arrival = () => {
 
       setUpdateTime(`${hours}:${minutes}`);
 
-      const url1 = `https://www.kefairport.is/api/sourceData?from=${from}&to=${to}`;
-      const url2 = `https://api.allorigins.win/raw?url=${encodeURIComponent(
-        url1
-      )}`;
-      const url3 = `https://corsproxy.io/?url=${encodeURIComponent(url1)}`;
-      const url4 = `https://thingproxy.freeboard.io/fetch/${encodeURIComponent(
-        url1
-      )}`;
-      const url5 = `http://www.whateverorigin.org/get?url=${encodeURIComponent(
-        url1
-      )}`; // tutaj jest contents
-      const url6 = `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url1)}`;
-      const url7 = `https://proxy.cors.sh/${url1}`;
-      const url8 = `https://test.cors.workers.dev/?${encodeURIComponent(url1)}`;
-      const url9 = `https://cors-proxy.thebugging.com/${url1}`;
-      const url10 = `https://api.cors.lol/?url=${encodeURIComponent(url1)}`;
-      const url11 = `https://proxy.corsfix.com/?${encodeURIComponent(url1)}`;
+      const url = `/.netlify/functions/flights?from=${encodeURIComponent(
+        from
+      )}&to=${encodeURIComponent(to)}`;
 
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
 
-      const urls = [url1, url5, url4, url3, url2, url6, url7, url8, url9, url10, url11];    
-
-      const fetchFromUrl = (url, isLast = false) => {
-        return fetch(url)
-          .then((response) => response.json())
-          .then((data) => {
-            // Obsługa URL5, gdzie dane są w `contents`
-            const actualData = url === url5 ? JSON.parse(data.contents) : data;
-            return actualData.value.filter(
-              (item) => item.DepartureArrivalType === "A"
-            );
-          })
-          .then((data) => {
-            if (isETA) {
-              data.sort((a, b) => {
-                const aValue =
-                  a.EstimatedDateTime !== null
-                    ? a.EstimatedDateTime
-                    : a.ScheduledDateTime;
-                const bValue =
-                  b.EstimatedDateTime !== null
-                    ? b.EstimatedDateTime
-                    : b.ScheduledDateTime;
-                return new Date(aValue) - new Date(bValue);
-              });
-            }
-            setArrival(data);
-          });
-      };
-
-      // Wywołanie URL-ów po kolei
-      const tryFetchSequentially = async (urls) => {
-        for (let i = 0; i < urls.length; i++) {
-          try {
-            await fetchFromUrl(urls[i], i === urls.length - 1);
-            break; // Zatrzymaj, jeśli się uda
-          } catch (error) {
-            console.error(`Error fetching from URL${i + 1}:`, error);
-            if (i === urls.length - 1) {
-              console.error("All URLs failed.");
-            }
+      fetch(url, { signal: controller.signal })
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.json();
+        })
+        .then((data) => {
+          if (!Array.isArray(data.value)) {
+            throw new Error("Unexpected API response");
           }
-        }
-      };
-
-      tryFetchSequentially(urls).finally(() => setIsLoading(false)); // Koniec ładowania
+          const filtered = data.value.filter(
+            (item) => item.DepartureArrivalType === "A"
+          );
+          if (isETA) {
+            filtered.sort((a, b) => {
+              const aValue =
+                a.EstimatedDateTime !== null
+                  ? a.EstimatedDateTime
+                  : a.ScheduledDateTime;
+              const bValue =
+                b.EstimatedDateTime !== null
+                  ? b.EstimatedDateTime
+                  : b.ScheduledDateTime;
+              return new Date(aValue) - new Date(bValue);
+            });
+          }
+          setArrival(filtered);
+        })
+        .catch((error) => {
+          if (error.name !== "AbortError") {
+            console.error("Error fetching flights:", error);
+          }
+        })
+        .finally(() => {
+          clearTimeout(timeout);
+          setIsLoading(false);
+        });
     };
 
     fetchData();
